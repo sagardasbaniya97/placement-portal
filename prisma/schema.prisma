@@ -1,0 +1,237 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Company {
+  id        Int                @id @default(autoincrement())
+  name      String             @unique
+  createdAt DateTime           @default(now())
+  drives    RecruitmentDrive[]
+  recruiters RecruiterProfile[]
+}
+model StudentProfile {
+  id               Int      @id @default(autoincrement())
+  name             String
+  branch           String?
+  year             Int?
+  enrollmentNo     String?  @unique
+  phone            String?
+  cgpa             Float?
+  activeBacklogs   Int?
+  academicVerified Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  userId Int?  @unique
+  user   User? @relation(fields: [userId], references: [id])
+
+  skills       StudentSkill[]
+  assessments  AssessmentResult[]
+  tasks        PreparationTask[]
+  proofs       SkillProof[]
+  resume       StudentResume?
+  applications Application[]
+}
+
+model RecruitmentDrive {
+  id                Int       @id @default(autoincrement())
+  companyId         Int
+  company           Company   @relation(fields: [companyId], references: [id])
+  jobRole           String
+  minCgpa           Float
+  maxActiveBacklogs Int
+  details           String?
+  ctcLpa            Float?
+  location          String?
+  lastDate          DateTime?
+  status            String    @default("open")
+  // Drives added by staff are APPROVED. Drives posted by recruiters start as PENDING
+  // and are only visible to students after the Placement Head approves them.
+  approvalStatus    DriveApproval @default(APPROVED)
+  reviewNote        String?
+  postedById        Int?
+  postedBy          User?     @relation("DrivePostedBy", fields: [postedById], references: [id], onDelete: SetNull)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  requirements DriveRequirement[]
+  tasks        PreparationTask[]
+  applications Application[]
+}
+
+model Skill {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  requirements  DriveRequirement[]
+  studentSkills StudentSkill[]
+  assessments   AssessmentResult[]
+  tasks         PreparationTask[]
+  proofs        SkillProof[]
+}
+
+model SkillProof {
+  id           Int            @id @default(autoincrement())
+  studentId    Int
+  student      StudentProfile @relation(fields: [studentId], references: [id])
+  skillId      Int
+  skill        Skill          @relation(fields: [skillId], references: [id])
+  level        Int
+  type         String
+  title        String
+  issuer       String?
+  link         String
+  status       String         @default("pending")
+  reviewerNote String?
+  reviewedAt   DateTime?
+  createdAt    DateTime       @default(now())
+}
+
+model DriveRequirement {
+  id            Int              @id @default(autoincrement())
+  driveId       Int
+  drive         RecruitmentDrive @relation(fields: [driveId], references: [id])
+  skillId       Int
+  skill         Skill            @relation(fields: [skillId], references: [id])
+  requiredLevel Int
+
+  @@unique([driveId, skillId])
+}
+
+model StudentSkill {
+  id                Int            @id @default(autoincrement())
+  studentId         Int
+  student           StudentProfile @relation(fields: [studentId], references: [id])
+  skillId           Int
+  skill             Skill          @relation(fields: [skillId], references: [id])
+  selfReportedLevel Int
+
+  @@unique([studentId, skillId])
+}
+
+model AssessmentResult {
+  id        Int            @id @default(autoincrement())
+  studentId Int
+  student   StudentProfile @relation(fields: [studentId], references: [id])
+  skillId   Int
+  skill     Skill          @relation(fields: [skillId], references: [id])
+  score     Int
+  takenAt   DateTime       @default(now())
+}
+model PreparationTask {
+  id          Int              @id @default(autoincrement())
+  studentId   Int
+  student     StudentProfile   @relation(fields: [studentId], references: [id])
+  driveId     Int
+  drive       RecruitmentDrive @relation(fields: [driveId], references: [id])
+  skillId     Int?
+  skill       Skill?           @relation(fields: [skillId], references: [id])
+  title       String
+  status      String           @default("pending")
+  createdAt   DateTime         @default(now())
+  completedAt DateTime?
+
+  @@unique([studentId, driveId, title])
+}
+enum Role {
+  STUDENT
+  ADMIN
+  RECRUITER
+  PLACEMENT_HEAD
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING
+  DISABLED
+}
+
+enum DriveApproval {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           Int             @id @default(autoincrement())
+  email        String          @unique
+  passwordHash String
+  role         Role            @default(STUDENT)
+  status       AccountStatus   @default(ACTIVE)
+  createdAt    DateTime        @default(now())
+  profile      StudentProfile?
+  recruiter    RecruiterProfile?
+  postedDrives RecruitmentDrive[] @relation("DrivePostedBy")
+}
+
+model RecruiterProfile {
+  id           Int       @id @default(autoincrement())
+  userId       Int       @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  designation  String?
+  phone        String?
+  // Company name typed at sign-up. companyId is linked when the Placement Head approves.
+  companyName  String
+  companyId    Int?
+  company      Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  reviewNote   String?
+  approvedAt   DateTime?
+  approvedById Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model StudentResume {
+  id         Int            @id @default(autoincrement())
+  studentId  Int            @unique
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fileName   String
+  mimeType   String
+  size       Int
+  data       Bytes
+  uploadedAt DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  REJECTED
+  SELECTED
+}
+
+model Application {
+  id        Int                  @id @default(autoincrement())
+  studentId Int
+  student   StudentProfile       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  driveId   Int
+  drive     RecruitmentDrive     @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  status    ApplicationStatus    @default(APPLIED)
+  adminNote String?
+  appliedAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  history   ApplicationHistory[]
+
+  @@unique([studentId, driveId])
+}
+
+model ApplicationHistory {
+  id            Int               @id @default(autoincrement())
+  applicationId Int
+  application   Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status        ApplicationStatus
+  note          String?
+  changedById   Int?
+  createdAt     DateTime          @default(now())
+}
